@@ -8,8 +8,7 @@ on:
   workflow_dispatch:
 
 env:
-  # Azalea repo and ref to build against: a branch name, a tag, or a full 40-character commit SHA
-  # that exists in that repo. If your azalea-main.zip came from a fork, change the repo too.
+  # Azalea repo and ref to build against: a branch name, a tag, or a full 40-character commit SHA.
   AZALEA_REPO: azalea-rs/azalea
   AZALEA_REF: main
 
@@ -21,8 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-x86_64, os: ubuntu-latest, bin: mc-bot }
-          - { name: linux-aarch64, os: ubuntu-24.04-arm, bin: mc-bot }
+          - { name: linux-x86_64, os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { name: linux-aarch64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
     steps:
       # Layout matters: Cargo.toml points at ../azalea-main/azalea
       - uses: actions/checkout@v4
@@ -36,26 +35,44 @@ jobs:
           path: azalea-main
 
       - uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: ${{ matrix.target }}
+
+      # musl-gcc: C compiler for the bundled SQLite and the TLS library, statically linked
+      - name: Install musl toolchain
+        run: sudo apt-get update && sudo apt-get install -y musl-tools cmake
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: mc-bot-rs
+          key: ${{ matrix.target }}
 
       - uses: oven-sh/setup-bun@v2
 
+      # The web page is embedded in the binary at compile time, so this must run before cargo
       - name: Build web page script
         working-directory: mc-bot-rs
-        shell: bash
         run: ./build-web.sh
 
       - name: Build
         working-directory: mc-bot-rs
-        run: cargo build --release
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          CC_aarch64_unknown_linux_musl: musl-gcc
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Check the binary is static
+        working-directory: mc-bot-rs
+        run: |
+          f=target/${{ matrix.target }}/release/mc-bot
+          file "$f"
+          ldd "$f" 2>&1 | grep -q "not a dynamic executable" || { echo "binary is not static"; exit 1; }
+          ls -lh "$f"
 
       - uses: actions/upload-artifact@v4
         with:
           name: mc-bot-${{ matrix.name }}
-          path: mc-bot-rs/target/release/${{ matrix.bin }}
+          path: mc-bot-rs/target/${{ matrix.target }}/release/mc-bot
           if-no-files-found: error
 
   release:
@@ -73,8 +90,8 @@ jobs:
           cd dist
           for d in */; do
             n="${d%/}"
-            chmod +x "$n"/* || true
-            tar czf "$n.tar.gz" -C "$n" .
+            chmod +x "$n"/mc-bot
+            tar czf "$n.tar.gz" -C "$n" mc-bot
           done
       - uses: softprops/action-gh-release@v2
         with:

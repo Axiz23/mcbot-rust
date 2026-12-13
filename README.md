@@ -24,3 +24,10 @@ No Bun, no node_modules at run time: one binary.
 
 Written against the Azalea source in `azalea-main` (0.16, MC 26.4) but **not compiled or run** where it was written
 (no Rust toolchain there). Expect a few compile errors on the first `cargo build`, mostly import paths.
+
+## Static binary and the web page
+
+The page (`web/index.html`, `web/style.css`, `web/app.js`) is embedded in the binary with `include_str!`,
+so the binary serves the page by itself. `web/app.js` is generated, run `./build-web.sh` before `cargo build`.
+The musl build (`--target x86_64-unknown-linux-musl`) has no shared library dependencies:
+SQLite and TLS (rustls) are compiled in. At run time it only creates `data/` and `data.key` next to it.
