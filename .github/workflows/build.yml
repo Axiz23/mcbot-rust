@@ -1,0 +1,81 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # Azalea repo and ref to build against: a branch name, a tag, or a full 40-character commit SHA
+  # that exists in that repo. If your azalea-main.zip came from a fork, change the repo too.
+  AZALEA_REPO: azalea-rs/azalea
+  AZALEA_REF: main
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-latest, bin: mc-bot }
+          - { name: linux-aarch64, os: ubuntu-24.04-arm, bin: mc-bot }
+    steps:
+      # Layout matters: Cargo.toml points at ../azalea-main/azalea
+      - uses: actions/checkout@v4
+        with:
+          path: mc-bot-rs
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.AZALEA_REPO }}
+          ref: ${{ env.AZALEA_REF }}
+          path: azalea-main
+
+      - uses: dtolnay/rust-toolchain@nightly
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mc-bot-rs
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Build web page script
+        working-directory: mc-bot-rs
+        shell: bash
+        run: ./build-web.sh
+
+      - name: Build
+        working-directory: mc-bot-rs
+        run: cargo build --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc-bot-${{ matrix.name }}
+          path: mc-bot-rs/target/release/${{ matrix.bin }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Package
+        run: |
+          cd dist
+          for d in */; do
+            n="${d%/}"
+            chmod +x "$n"/* || true
+            tar czf "$n.tar.gz" -C "$n" .
+          done
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.tar.gz
