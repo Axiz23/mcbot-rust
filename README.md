@@ -14,13 +14,13 @@ No Bun, no node_modules at run time: one binary.
 
 ## Differences from v3.4.0
 
-- **One Minecraft version.** Azalea speaks MC 26.3 only (no auto detection). Older servers need ViaVersion / ViaBackwards.
+- **One Minecraft version.** Azalea speaks MC 26.4 only (no auto detection). Older servers need ViaVersion / ViaBackwards.
 - Offline (cracked) accounts only, as before. The `/login` flow is unchanged.
 - `bots.json` import from v2 is gone (the SQLite import stays).
 - Automine's "blocks mined" counter is not kept; the activity line shows the block being mined.
-- Texture version falls back to `TEXTURE_VERSION` (1.21.1) if the asset repo has no 26.3 images.
+- Texture version falls back to `TEXTURE_VERSION` (1.21.1) if the asset repo has no 26.4 images.
 
 ## Status
 
-Written against the Azalea source in `azalea-main` (0.16, MC 26.3) but **not compiled or run** where it was written
+Written against the Azalea source in `azalea-main` (0.16, MC 26.4) but **not compiled or run** where it was written
 (no Rust toolchain there). Expect a few compile errors on the first `cargo build`, mostly import paths.

@@ -56,7 +56,7 @@ struct Rt {
     state: St,
     log: VecDeque<String>,
     client: Option<Client>,
-    gen: u64,
+    epoch: u64,
     manual_quit: bool,
     attempts: u32,
     reconnect_at: Option<u64>, // unix ms
@@ -215,26 +215,26 @@ impl Bot {
     }
 
     fn connect(self: &Arc<Self>) -> bool {
-        let gen = {
+        let epoch = {
             let mut rt = self.rt();
             if rt.state != St::Offline {
                 return false;
             }
             rt.state = St::Connecting;
-            rt.gen += 1;
-            rt.gen
+            rt.epoch += 1;
+            rt.epoch
         };
         let r = self.record();
         crate::info!("[{}] Connecting to {}:{}", r.id, r.host, r.port);
         self.changed();
-        let _ = self.ctx.cmd_tx.send(Cmd::Join { id: r.id, gen, username: r.username, host: r.host, port: r.port });
+        let _ = self.ctx.cmd_tx.send(Cmd::Join { id: r.id, epoch, username: r.username, host: r.host, port: r.port });
         true
     }
 
     /// Called by the engine when the client exists (it may already have been told to stop).
-    pub fn attach(&self, gen: u64, client: Client) {
+    pub fn attach(&self, epoch: u64, client: Client) {
         let mut rt = self.rt();
-        if rt.gen == gen {
+        if rt.epoch == epoch {
             rt.client = Some(client);
         } else {
             drop(rt);
@@ -291,7 +291,7 @@ impl Bot {
             rt.joined = false;
             rt.client = None;
             rt.state = St::Offline;
-            rt.gen += 1; // events of the old connection are ignored from now on
+            rt.epoch += 1; // events of the old connection are ignored from now on
             !rt.manual_quit && auto
         };
         crate::info!("[{}] Disconnected: {reason}", self.id());
@@ -351,8 +351,8 @@ impl Bot {
 
     // ---- events from Azalea ----
 
-    pub fn on_event(self: &Arc<Self>, client: Client, event: Event, gen: u64) {
-        if self.rt().gen != gen {
+    pub fn on_event(self: &Arc<Self>, client: Client, event: Event, epoch: u64) {
+        if self.rt().epoch != epoch {
             return;
         }
         match event {
@@ -431,10 +431,10 @@ impl Bot {
         if commands.is_empty() {
             return;
         }
-        let (run, gen) = {
+        let (run, epoch) = {
             let mut rt = self.rt();
             rt.auto_run += 1;
-            (rt.auto_run, rt.gen)
+            (rt.auto_run, rt.epoch)
         };
         let me = self.clone();
         tokio::spawn(async move {
@@ -442,7 +442,7 @@ impl Bot {
                 sleep(Duration::from_millis(delay)).await;
                 {
                     let mut rt = me.rt();
-                    if rt.auto_run != run || rt.gen != gen {
+                    if rt.auto_run != run || rt.epoch != epoch {
                         return;
                     }
                     rt.last_auto_at = Some(Instant::now());
@@ -773,18 +773,18 @@ impl Manager {
     // ---- from the engine ----
     pub fn handle_event(&self, state: &BotState, client: Client, event: Event) {
         if let Some(bot) = self.get(&state.id) {
-            bot.on_event(client, event, state.gen);
+            bot.on_event(client, event, state.epoch);
         }
     }
-    pub fn attach(&self, id: &str, gen: u64, client: Client) {
+    pub fn attach(&self, id: &str, epoch: u64, client: Client) {
         match self.get(id) {
-            Some(bot) => bot.attach(gen, client),
+            Some(bot) => bot.attach(epoch, client),
             None => client.disconnect(), // deleted while connecting
         }
     }
-    pub fn connect_failed(&self, id: &str, gen: u64, reason: &str) {
+    pub fn connect_failed(&self, id: &str, epoch: u64, reason: &str) {
         if let Some(bot) = self.get(id) {
-            if bot.rt().gen == gen {
+            if bot.rt().epoch == epoch {
                 bot.finish(reason);
             }
         }

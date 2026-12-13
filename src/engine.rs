@@ -12,15 +12,15 @@ use std::sync::{Mutex, OnceLock};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 pub enum Cmd {
-    Join { id: String, gen: u64, username: String, host: String, port: u16 },
+    Join { id: String, epoch: u64, username: String, host: String, port: u16 },
 }
 
-/// Per bot state stored on the ECS entity. `gen` tells connections of the same bot apart,
+/// Per bot state stored on the ECS entity. `epoch` tells connections of the same bot apart,
 /// so late events of an old connection are ignored.
 #[derive(Clone, Component, Default)]
 pub struct BotState {
     pub id: String,
-    pub gen: u64,
+    pub epoch: u64,
 }
 
 #[derive(Clone, Default, Resource)]
@@ -54,7 +54,7 @@ async fn on_swarm(swarm: Swarm, event: SwarmEvent, _state: SwarmState) {
     let Some(mut rx) = CMD_RX.get().and_then(|m| m.lock().ok()?.take()) else { return };
     while let Some(cmd) = rx.recv().await {
         match cmd {
-            Cmd::Join { id, gen, username, host, port } => {
+            Cmd::Join { id, epoch, username, host, port } => {
                 let swarm = swarm.clone();
                 // joining one bot must never block the others
                 tokio::task::spawn_local(async move {
@@ -63,7 +63,7 @@ async fn on_swarm(swarm: Swarm, event: SwarmEvent, _state: SwarmState) {
                         Ok(r) => r,
                         Err(e) => {
                             if let Some(m) = MANAGER.get() {
-                                m.connect_failed(&id, gen, &format!("Cannot resolve {target}: {e}"));
+                                m.connect_failed(&id, epoch, &format!("Cannot resolve {target}: {e}"));
                             }
                             return;
                         }
@@ -72,10 +72,10 @@ async fn on_swarm(swarm: Swarm, event: SwarmEvent, _state: SwarmState) {
                         .custom_server_addr(resolved.server.clone())
                         .custom_socket_addr(resolved.socket);
                     let client = swarm
-                        .add_with_opts(&Account::offline(&username), BotState { id: id.clone(), gen }, &opts)
+                        .add_with_opts(&Account::offline(&username), BotState { id: id.clone(), epoch }, &opts)
                         .await;
                     if let Some(m) = MANAGER.get() {
-                        m.attach(&id, gen, client);
+                        m.attach(&id, epoch, client);
                     }
                 });
             }
