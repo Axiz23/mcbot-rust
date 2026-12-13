@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Dashboard</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-view="list">
+  <section id="login" hidden>
+    <div id="login-box" class="stack">
+      <h1>Login to Dashboard</h1>
+      <form id="login-form" class="stack">
+        <input id="token" type="password" placeholder="Access token" autocomplete="current-password" maxlength="32" required>
+        <button class="primary" data-icon="lock">Login</button>
+      </form>
+      <button id="setup-btn" class="primary" data-icon="plus" hidden>Create admin</button>
+      <button id="register-btn" data-icon="plus" hidden>Register</button>
+    </div>
+  </section>
+
+  <div id="app" hidden>
+    <aside id="list-pane">
+      <div class="bar">
+        <h1>Bots</h1><span id="quota" class="muted"></span>
+        <button id="users-btn" data-icon="users" aria-label="Users" hidden></button>
+        <button id="logout-btn" data-icon="logout" aria-label="Log out"></button>
+        <button id="add-btn" class="primary" data-icon="plus">Add</button>
+      </div>
+      <ul id="bot-list"></ul>
+    </aside>
+
+    <main id="detail-pane">
+      <p id="empty" class="muted">Select a bot</p>
+      <div id="detail" hidden>
+        <div class="bar">
+          <button id="back-btn" data-icon="back" aria-label="Back"></button>
+          <div class="title"><h2 id="d-name"></h2><p id="d-server" class="muted"></p><p id="d-activity" class="muted"></p></div>
+          <span id="d-state" class="badge"></span>
+        </div>
+        <div class="actions">
+          <button data-act="join" data-icon="play">Join</button>
+          <button data-act="quit" data-icon="power">Quit</button>
+          <button data-act="rejoin" data-icon="refresh">Rejoin</button>
+        </div>
+        <nav class="tabs">
+          <button data-tab="console" data-icon="terminal">Console</button>
+          <button data-tab="players" data-icon="users">Players</button>
+          <button data-tab="control" data-icon="gamepad">Control</button>
+          <button data-tab="inventory" data-icon="box">Inventory</button>
+          <button data-tab="settings" data-icon="sliders">Settings</button>
+        </nav>
+
+        <section id="tab-console" class="panel">
+          <div id="log"></div>
+          <form id="say-form">
+            <input id="say-input" placeholder="Message or /command" maxlength="256" autocomplete="off">
+            <button class="primary" data-icon="send" aria-label="Send"></button>
+          </form>
+        </section>
+
+        <section id="tab-players" class="panel" hidden>
+          <p id="players-count" class="muted pad"></p>
+          <ul id="players"></ul>
+        </section>
+
+        <section id="tab-control" class="panel stack" hidden>
+          <div class="drive">
+            <canvas id="live-canvas"></canvas>
+            <div class="drive-side">
+              <div class="pad" id="pad">
+                <button data-key="forward" style="grid-area: w" data-icon="up">W</button>
+                <button data-key="left" style="grid-area: a" data-icon="left">A</button>
+                <button data-key="back" style="grid-area: s" data-icon="down">S</button>
+                <button data-key="right" style="grid-area: d" data-icon="right">D</button>
+                <button data-key="jump" style="grid-area: j" data-icon="chevrons-up">Jump</button>
+                <button data-key="sneak" style="grid-area: k" data-icon="chevrons-down">Sneak</button>
+              </div>
+              <div class="stats">
+                <div class="stat wide"><span class="lbl" data-icon="activity">Activity</span><b id="l-activity"></b></div>
+                <div class="stat"><span class="lbl" data-icon="heart">Health</span><b id="s-health"></b></div>
+                <div class="stat"><span class="lbl" data-icon="food">Food</span><b id="s-food"></b></div>
+                <div class="stat"><span class="lbl" data-icon="wifi">Ping</span><b id="s-ping"></b></div>
+                <div class="stat"><span class="lbl" data-icon="pin">Position</span><b id="s-pos"></b></div>
+                <div class="stat"><span class="lbl" data-icon="eye">Looking at</span><b id="l-target"></b></div>
+                <div class="stat"><span class="lbl" data-icon="box">Holding</span><b id="l-held"></b></div>
+                <div class="stat wide"><span class="lbl" data-icon="users">Nearby</span><b id="l-near"></b></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-inventory" class="panel stack" hidden>
+          <p id="inv-offline" class="muted" hidden>The bot is offline.</p>
+          <div id="inv" class="mc" hidden>
+            <div class="mc-title">Inventory</div>
+            <div id="inv-armor" class="mc-grid"></div>
+            <div id="inv-main" class="mc-grid"></div>
+            <div id="inv-hotbar" class="mc-grid mc-hotbar"></div>
+          </div>
+          <div id="inv-bar" class="inv-bar" hidden>
+            <span id="inv-picked"></span>
+            <button id="inv-hold" data-icon="check">Hold</button>
+            <button id="inv-drop" data-icon="trash"><span id="inv-drop-label">Drop</span></button>
+            <button id="inv-drop-all" data-icon="trash">Drop All</button>
+            <button id="inv-cancel" data-icon="x">Cancel</button>
+          </div>
+        </section>
+
+        <section id="tab-settings" class="panel stack" hidden>
+          <label class="row"><span class="lbl" data-icon="pickaxe">Automine</span><input id="automine" type="checkbox"></label>
+          <label><span class="lbl" data-icon="compass">Direction</span>
+            <select id="direction">
+              <option value="">Current look</option>
+              <option>north</option><option>south</option><option>east</option>
+              <option>west</option><option>up</option><option>down</option>
+            </select>
+          </label>
+          <label class="row"><span class="lbl" data-icon="chat">Chat bridge</span><input id="chat" type="checkbox"></label>
+          <label class="row"><span class="lbl" data-icon="refresh">Auto reconnect</span><input id="reconnect" type="checkbox"></label>
+          <details id="ac" class="dropdown">
+            <summary><span class="lbl" data-icon="terminal">Auto command <span id="ac-count" class="muted"></span></span></summary>
+            <div class="dropdown-body">
+              <ul id="ac-list"></ul>
+              <div class="row">
+                <button id="ac-add" type="button" data-icon="plus">Add</button>
+                <button id="ac-save" type="button" class="primary" data-icon="check">Save</button>
+              </div>
+            </div>
+          </details>
+          <button id="delete-btn" class="danger" data-icon="trash">Delete bot</button>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="add-dialog">
+    <form id="add-form" class="stack">
+      <h2>Add bot</h2>
+      <input id="f-username" placeholder="Username" required>
+      <input id="f-server" placeholder="Server IP" required>
+      <input id="f-password" type="password" placeholder="Password" required>
+      <div class="actions">
+        <button type="button" id="add-cancel" data-icon="x">Cancel</button>
+        <button class="primary" data-icon="plus">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="admin-dialog">
+    <div class="stack">
+      <div class="row"><h2>Users</h2><button id="admin-close" data-icon="x" aria-label="Close"></button></div>
+      <label class="row"><span class="lbl" data-icon="users">Open registration</span><input id="a-registration" type="checkbox"></label>
+      <label><span class="lbl" data-icon="box">Default bot limit</span><input id="a-default" type="number" min="0" max="1000"></label>
+      <ul id="a-users"></ul>
+      <form id="a-form" class="stack">
+        <input id="a-label" placeholder="Name" maxlength="40">
+        <input id="a-max" type="number" min="0" max="1000" value="1" placeholder="Bot limit" required>
+        <button class="primary" data-icon="plus">Create user</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="token-dialog">
+    <div class="stack">
+      <h2>Access token</h2>
+      <input id="token-out" readonly>
+      <p class="muted">Save this token now. It is shown only once.</p>
+      <div class="actions">
+        <button id="token-copy" data-icon="check">Copy</button>
+        <button id="token-done" class="primary" data-icon="x">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

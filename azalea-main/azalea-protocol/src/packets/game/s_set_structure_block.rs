@@ -1,0 +1,73 @@
+use azalea_buf::{AzBuf, impl_azbuf_bitset};
+use azalea_core::{bitset::FixedBitSet, position::BlockPos};
+use azalea_protocol_macros::ServerboundGamePacket;
+
+#[derive(AzBuf, Clone, Debug, PartialEq, ServerboundGamePacket)]
+pub struct ServerboundSetStructureBlock {
+    pub pos: BlockPos,
+    pub update_type: UpdateType,
+    pub mode: StructureMode,
+    pub name: String,
+    pub offset: BytePosition,
+    pub size: BytePosition,
+    pub mirror: Mirror,
+    pub rotation: Rotation,
+    pub data: String,
+    pub integrity: f32,
+    #[var]
+    pub seed: u64,
+    pub flags: Flags,
+}
+
+#[derive(AzBuf, Clone, Debug, PartialEq)]
+pub struct BytePosition {
+    pub x: u8,
+    pub y: u8,
+    pub z: u8,
+}
+
+#[derive(AzBuf, Clone, Copy, Debug, PartialEq)]
+pub enum UpdateType {
+    UpdateData = 0,
+    SaveArea = 1,
+    LoadArea = 2,
+    ScanArea = 3,
+}
+
+#[derive(AzBuf, Clone, Copy, Debug, PartialEq)]
+pub enum StructureMode {
+    Save = 0,
+    Load = 1,
+    Corner = 2,
+    Data = 3,
+}
+
+#[derive(AzBuf, Clone, Copy, Debug, Default, PartialEq)]
+pub enum Mirror {
+    #[default]
+    None = 0,
+    LeftRight = 1,
+    FrontBack = 2,
+}
+
+#[derive(AzBuf, Clone, Copy, Debug, Default, PartialEq)]
+pub enum Rotation {
+    #[default]
+    None = 0,
+    Clockwise90 = 1,
+    Clockwise180 = 2,
+    Counterclockwise90 = 3,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Flags {
+    pub ignore_entities: bool,
+    pub show_air: bool,
+    pub show_bounding_box: bool,
+}
+impl_azbuf_bitset! {
+    Flags as FixedBitSet<3>,
+    ignore_entities = 0,
+    show_air = 1,
+    show_bounding_box = 2,
+}

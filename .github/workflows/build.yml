@@ -1,0 +1,80 @@
+name: Build
+
+on:
+  push:
+    branches: [26.3]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { name: linux-aarch64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+    steps:
+      # Azalea (Minecraft 26.3) lives in azalea-main/ inside this repo
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install musl toolchain
+        run: sudo apt-get update && sudo apt-get install -y musl-tools cmake
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - uses: oven-sh/setup-bun@v2
+
+      # The web page is embedded in the binary at compile time, so this must run before cargo
+      - name: Build web page script
+        run: ./build-web.sh
+
+      - name: Build
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          CC_aarch64_unknown_linux_musl: musl-gcc
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Check the binary is static
+        run: |
+          f=target/${{ matrix.target }}/release/mcbot
+          file "$f"
+          file "$f" | grep -q "static" || { echo "binary is not static"; exit 1; }
+          ls -lh "$f"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcbot-${{ matrix.name }}
+          path: target/${{ matrix.target }}/release/mcbot
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Package
+        run: |
+          cd dist
+          for d in */; do
+            n="${d%/}"
+            chmod +x "$n"/mcbot
+            tar czf "$n.tar.gz" -C "$n" mcbot
+          done
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.tar.gz

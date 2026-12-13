@@ -1,0 +1,289 @@
+//! The data sent to the client in the `ClientboundRegistryDataPacket`.
+//!
+//! This module contains the structures used to represent the registry
+//! sent to the client upon login. This contains a lot of information about
+//! the game, including the types of chat messages, dimensions, and
+//! biomes.
+
+pub mod block_predicate;
+pub mod block_state_provider;
+pub mod components;
+pub mod default_server;
+pub mod dimension_type;
+pub mod enchantment;
+pub mod entity_effect;
+pub mod float_provider;
+pub mod particle;
+pub mod recipe;
+pub mod sound;
+pub mod value;
+
+use std::{any::Any, sync::LazyLock};
+
+use azalea_codec::Codec;
+use azalea_core::identifier::Identifier;
+use indexmap::IndexMap;
+use simdnbt::owned::{NbtCompound, NbtTag};
+use tracing::error;
+
+/// The base of the registry.
+///
+/// This is the registry that is sent to the client upon login.
+///
+/// Note that `azalea-client` stores registries per-world rather than
+/// per-client like you might expect. This is an optimization for swarms to
+/// reduce memory usage, since registries are expected to be the same for every
+/// client in a world.
+#[derive(Clone, Debug, Default, Codec)]
+pub struct Registries {
+    // if you add new fields here, don't forget to also update
+    // `Registries::append`, `protocol_id_to_identifier`, and
+    // `define_default_deserializes_to!` in `data_registry.rs`.
+    #[rustfmt::skip] // allow empty line
+
+    /// Attributes about the dimension.
+    #[codec(optional)]
+    pub dimension_type: RegistryType<dimension_type::DimensionKindElement>,
+    #[codec(optional)]
+    pub enchantment: RegistryType<enchantment::EnchantmentData>,
+    #[codec(optional)]
+    pub recipe: RegistryType<recipe::RecipeData>,
+    #[codec(optional)]
+    pub biome: RegistryType<NbtTag>,
+
+    /// Registries that we haven't implemented deserializable types for.
+    ///
+    /// You can still access these just fine, but they'll be NBT instead of
+    /// nicer structs.
+    #[codec(flatten)]
+    pub extra: Box<IndexMap<Identifier, RegistryType<NbtTag>>>,
+}
+registry_holder_macro::registry_holder!(dimension_type, enchantment, recipe, biome);
+
+// declared like this so we can use the macro before this block :>
+mod registry_holder_macro {
+    #[macro_export]
+    macro_rules! registry_holder {
+        ($($registry:ident),* $(,)?) => {
+            impl Registries {
+                pub fn append(
+                    &mut self,
+                    id: Identifier,
+                    entries: Vec<(Identifier, Option<NbtCompound>)>,
+                ) {
+                    if id.namespace() == "minecraft" {
+                        match id.path() {
+                            $(
+                                stringify!($registry) => {
+                                    return self.$registry.append_nbt(id, entries);
+                                }
+                            )*
+                            _ => {}
+                        }
+                    }
+
+                    self.extra
+                        .entry(id.clone())
+                        .or_default()
+                        .append_nbt(id, entries);
+                }
+
+                pub fn keys(&self, id: Identifier) -> Box<[Identifier]> {
+                    if id.namespace() == "minecraft" {
+                        match id.path() {
+                            $(
+                                stringify!($registry) => {
+                                    return self.$registry.map.keys().cloned().collect();
+                                }
+                            )*
+                            _ => {}
+                        }
+                    }
+
+                    self.extra.get(&id).map(|r| r.map.keys().cloned().collect()).unwrap_or_default()
+                }
+
+                pub fn extend(&mut self, other: Registries) {
+                    $(
+                        self.$registry = other.$registry;
+                    )*
+                    self.extra.extend(*other.extra);
+                }
+
+                /// Convert a protocol ID for a registry key (like the protocol_id for
+                /// something that implements `DataRegistry`) and convert it to its string
+                /// name.
+                pub fn protocol_id_to_identifier(
+                    &self,
+                    registry: Identifier,
+                    protocol_id: u32,
+                ) -> Option<&Identifier> {
+                    let index = protocol_id as usize;
+
+                    if registry.namespace() == "minecraft" {
+                        match registry.path() {
+                            $(
+                                stringify!($registry) => {
+                                    return self.$registry.map.get_index(index).map(|(k, _)| k);
+                                }
+                            )*
+                            _ => {}
+                        }
+                    }
+
+                    self.extra
+                        .get(&registry)
+                        .and_then(|r| r.map.get_index(index))
+                        .map(|(k, _)| k)
+                }
+
+                pub fn identifier_to_protocol_id(
+                    &self,
+                    registry: &'static str,
+                    ident: Identifier,
+                ) -> Option<u32> {
+                    let registry = Identifier::from(registry);
+                    if registry.namespace() == "minecraft" {
+                        match registry.path() {
+                            $(
+                                stringify!($registry) => {
+                                    return self
+                                        .$registry
+                                        .map
+                                        .get_index_of(&ident)
+                                        .map(|i| i as u32);
+                                }
+                            )*
+                            _ => {}
+                        }
+                    }
+
+                    self.extra
+                        .get(&registry)
+                        .and_then(|r| r.map.get_index_of(&ident))
+                        .map(|i| i as u32)
+                }
+            }
+        };
+    }
+
+    pub use registry_holder;
+}
+
+impl Default for &'static Registries {
+    fn default() -> Self {
+        static DEFAULT: LazyLock<Registries> = LazyLock::new(Registries::default);
+        &DEFAULT
+    }
+}
+impl azalea_buf::ResolverTrait for Registries {}
+
+/// A collection of values for a certain type of registry data.
+#[derive(Clone, Debug, Codec)]
+#[codec(transparent)]
+pub struct RegistryType<T: Codec + Clone> {
+    pub map: Box<IndexMap<Identifier, T>>,
+}
+
+impl<T: Codec + Clone> Default for RegistryType<T> {
+    fn default() -> Self {
+        Self {
+            map: Box::new(IndexMap::new()),
+        }
+    }
+}
+azalea_codec::impl_defaultable!(<T: Codec + Clone> for RegistryType<T>, self, self.map.is_empty());
+
+impl<T: Codec + Clone> RegistryType<T> {
+    fn append_nbt(&mut self, id: Identifier, entries: Vec<(Identifier, Option<NbtCompound>)>) {
+        let map = &mut self.map;
+        for (key, value) in entries {
+            if let Some(value) = value {
+                let parsed = T::codec_read(&NbtTag::from(value.clone()));
+                match parsed {
+                    Ok(value) => {
+                        map.insert(key, value);
+                    }
+                    Err(err) => {
+                        error!("Error deserializing {id} entry {key}: {err:?}\n{value:?}");
+                    }
+                }
+            } else {
+                map.shift_remove(&key);
+            }
+        }
+    }
+}
+
+pub trait RegistryDeserializesTo {
+    fn get_for_registry<'a>(
+        registries: &'a Registries,
+        registry_name: &'static str,
+        protocol_id: u32,
+    ) -> Option<&'a Self>;
+}
+
+impl RegistryDeserializesTo for NbtTag {
+    fn get_for_registry<'a>(
+        registries: &'a Registries,
+        registry_name: &'static str,
+        protocol_id: u32,
+    ) -> Option<&'a Self> {
+        registries
+            .extra
+            .get(&Identifier::new(registry_name))?
+            .map
+            .get_index(protocol_id as usize)
+            .map(|i| i.1)
+    }
+}
+impl RegistryDeserializesTo for dimension_type::DimensionKindElement {
+    fn get_for_registry<'a>(
+        registries: &'a Registries,
+        registry_name: &'static str,
+        protocol_id: u32,
+    ) -> Option<&'a Self> {
+        if registry_name != "dimension_type" {
+            error!(
+                "called RegistryDeserializesTo::get_for_registry with the wrong registry: {registry_name}"
+            );
+        }
+        registries
+            .dimension_type
+            .map
+            .get_index(protocol_id as usize)
+            .map(|i| i.1)
+    }
+}
+impl RegistryDeserializesTo for enchantment::EnchantmentData {
+    fn get_for_registry<'a>(
+        registries: &'a Registries,
+        registry_name: &'static str,
+        protocol_id: u32,
+    ) -> Option<&'a Self> {
+        if registry_name != "enchantment" {
+            error!(
+                "called RegistryDeserializesTo::get_for_registry with the wrong registry: {registry_name}"
+            );
+        }
+        registries
+            .enchantment
+            .map
+            .get_index(protocol_id as usize)
+            .map(|i| i.1)
+    }
+}
+
+impl<'a> From<azalea_buf::Ctx<'a>> for &'a Registries {
+    fn from(ctx: azalea_buf::Ctx<'a>) -> Self {
+        (ctx.resolver as &dyn Any)
+            .downcast_ref::<Registries>()
+            .expect("ctx was expected to have `Registries`")
+    }
+}
+
+impl<'a> From<&'a Registries> for azalea_buf::Ctx<'a> {
+    fn from(registries: &'a Registries) -> Self {
+        azalea_buf::Ctx::new(registries)
+    }
+}
