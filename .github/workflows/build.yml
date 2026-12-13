@@ -64,15 +64,15 @@ jobs:
       - name: Check the binary is static
         working-directory: mc-bot-rs
         run: |
-          f=target/${{ matrix.target }}/release/mc-bot
+          f=target/${{ matrix.target }}/release/mcbot
           file "$f"
-          ldd "$f" 2>&1 | grep -q "not a dynamic executable" || { echo "binary is not static"; exit 1; }
+          file "$f" | grep -q "static" || { echo "binary is not static"; exit 1; }
           ls -lh "$f"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mc-bot-${{ matrix.name }}
-          path: mc-bot-rs/target/${{ matrix.target }}/release/mc-bot
+          name: mcbot-${{ matrix.name }}
+          path: mc-bot-rs/target/${{ matrix.target }}/release/mcbot
           if-no-files-found: error
 
   release:
@@ -90,8 +90,8 @@ jobs:
           cd dist
           for d in */; do
             n="${d%/}"
-            chmod +x "$n"/mc-bot
-            tar czf "$n.tar.gz" -C "$n" mc-bot
+            chmod +x "$n"/mcbot
+            tar czf "$n.tar.gz" -C "$n" mcbot
           done
       - uses: softprops/action-gh-release@v2
         with:

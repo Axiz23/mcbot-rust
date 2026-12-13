@@ -8,7 +8,7 @@ No Bun, no node_modules at run time: one binary.
 1. Put this folder next to your Azalea checkout (`azalea-main/`), or edit the `path` in `Cargo.toml`.
 2. Build the page script once (needs Bun or esbuild, build time only): `./build-web.sh`
 3. `cargo build --release` (Azalea needs Rust **nightly**, `rust-toolchain.toml` selects it)
-4. Run `./target/release/mc-bot`. Copy your old `data/` and `data.key` next to it to keep users and bots.
+4. Run `./target/release/mcbot`. Copy your old `data/` and `data.key` next to it to keep users and bots.
 
 `PORT`, `KEY_FILE`, `BEDROCK_PREFIX`, `GEYSER_API`, `TEXTURE_BASE`, `TEXTURE_VERSION` work as before.
 
